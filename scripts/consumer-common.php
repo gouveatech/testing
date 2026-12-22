@@ -15,16 +15,22 @@ declare(strict_types=1);
  */
 function runCommand(array $command, string $cwd, ?array $environment = null): array
 {
-    $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $environment);
+    // Files instead of pipes: reading one pipe to the end while the child fills the other one deadlocks (Composer
+    // writes a lot to stderr).
+    $stdout = (string) tempnam(sys_get_temp_dir(), 'gt-out-');
+    $stderr = (string) tempnam(sys_get_temp_dir(), 'gt-err-');
+    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['file', $stdout, 'w'], 2 => ['file', $stderr, 'w']], $pipes, $cwd, $environment);
     if (!is_resource($process)) {
         fwrite(STDERR, 'Could not start: ' . $command[0] . "\n");
         exit(2);
     }
-    $out = (string) stream_get_contents($pipes[1]) . (string) stream_get_contents($pipes[2]);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
+    fclose($pipes[0]);
+    $code = proc_close($process);
+    $out = (string) file_get_contents($stdout) . (string) file_get_contents($stderr);
+    @unlink($stdout);
+    @unlink($stderr);
 
-    return [proc_close($process), $out];
+    return [$code, $out];
 }
 
 function failCheck(string $message, string $output = ''): never
