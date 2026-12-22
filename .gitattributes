@@ -7,6 +7,17 @@
 /scripts export-ignore
 /.github export-ignore
 /docs/mission export-ignore
+/vendor export-ignore
+/cache export-ignore
+/logs export-ignore
+/.cache export-ignore
+/build export-ignore
+/dist export-ignore
+/coverage export-ignore
+/tmp export-ignore
+/temp export-ignore
+*.log export-ignore
+*.tmp export-ignore
 /phpunit.xml.dist export-ignore
 /phpstan.neon.dist export-ignore
 /composer.lock export-ignore

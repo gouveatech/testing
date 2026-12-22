@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-GouveaTech Testing has no published release yet. Security fixes will target the latest published release once 0.1.0 is out.
+The latest stable release is v0.1.0. Security fixes target the latest published stable release. Pre-release candidate commits are not supported versions.
 
 ## Reporting a vulnerability
 

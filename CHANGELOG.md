@@ -2,9 +2,9 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/); before 1.0, a minor version may contain breaking changes, which are listed explicitly.
 
-## 0.1.0 (unreleased candidate)
+## 0.1.0 — 2026-12-22
 
-First release of the GouveaTech PHP Framework testing toolkit.
+First stable release of the GouveaTech PHP Framework testing toolkit.
 
 ### Added
 
@@ -42,3 +42,9 @@ First release of the GouveaTech PHP Framework testing toolkit.
   - PHP 8.1 to 8.5 on Ubuntu and Windows, real MySQL 8.4 and PostgreSQL 17 servers, and PHPUnit 11.5 and 12 (the supported PHPUnit releases exclude every version with a published security advisory);
   - PHPStan at level max;
   - a Composer consumer, a minimal installation, and the Code Audit and Git metadata checks.
+
+### Security and compatibility
+
+- Destructive reset strategies now return a declarative `ResetPlan` from `ResetContext`; they do not receive a writable connection. Custom strategies written for pre-release candidates must implement this contract before upgrading to v0.1.0.
+- Reset execution revalidates the live database identity and authorization before writes. SQLite reset targets are confined to the authorized `main` database.
+- Cross-origin redirect chains discard origin credentials and raw cookies; session ID regeneration revokes the old ID before releasing its lock.

@@ -2,7 +2,7 @@
 
 The official testing toolkit of the GouveaTech PHP Framework. It tests HTTP applications in process over PSR-7/PSR-15, runs database tests inside rollback transactions on disposable databases that a guard must authorize, and covers authentication, authorization and multitenant isolation through the framework's own contracts. It works with PHPUnit and adds no test runner.
 
-Status: **0.1.0 candidate**, not yet tagged or published on Packagist.
+Status: **stable v0.1.0 release**. The GitHub release is available at [gouveatech/testing v0.1.0](https://github.com/gouveatech/testing/releases/tag/v0.1.0). Composer installation through Packagist depends on the package being indexed there.
 
 ## Requirements
 
@@ -29,13 +29,13 @@ Required Composer dependencies are only `phpunit/phpunit`, `psr/http-message`, `
 
 ## Installation
 
-The package is a development dependency:
+Install the stable release as a development dependency:
 
 ~~~sh
-composer require --dev gouveatech/testing
+composer require --dev gouveatech/testing:^0.1.0
 ~~~
 
-Until 0.1.0 is published, use a source checkout. To run this repository's own checks:
+To run this repository's own checks from a source checkout:
 
 ~~~sh
 composer install

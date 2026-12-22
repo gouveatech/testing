@@ -1,0 +1,57 @@
+name: Publish GitHub Release
+
+on:
+  push:
+    tags:
+      - 'v0.1.0'
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Validate annotated tag and publish release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check out the tagged release without persisted credentials
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the annotated tag and matching changelog section
+        run: |
+          set -euo pipefail
+          test "$TAG" = "v0.1.0"
+          test "$(git cat-file -t "refs/tags/${TAG}")" = "tag"
+          test "$(git rev-parse "refs/tags/${TAG}^{}")" = "$GITHUB_SHA"
+          version="${TAG#v}"
+          grep -q "^## ${version} — " CHANGELOG.md
+
+      - name: Extract release notes from the changelog
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          notes="$RUNNER_TEMP/release-notes.md"
+          printf '%s\n\n' \
+            'GouveaTech Testing v0.1.0 is the first stable release of the framework testing toolkit.' \
+            'Requirements: PHP >=8.1 <8.6 and Composer 2. Install as a development dependency after Packagist indexing: composer require --dev gouveatech/testing:^0.1.0.' \
+            'This package is for tests only and must never run against production systems.' > "$notes"
+          awk -v v="$version" '$0 ~ "^## " v " — " {on=1; next} on && /^## / {exit} on' CHANGELOG.md >> "$notes"
+          test -s "$RUNNER_TEMP/release-notes.md"
+
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; leaving it untouched"
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --title "GouveaTech Testing ${TAG#v}" --notes-file "$RUNNER_TEMP/release-notes.md"
