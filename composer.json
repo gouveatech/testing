@@ -1,0 +1,92 @@
+{
+  "name": "gouveatech/testing",
+  "description": "Official testing toolkit of the GouveaTech PHP Framework: in-process HTTP testing, application and database test harnesses, authentication, authorization and multitenant test utilities for PHPUnit.",
+  "type": "library",
+  "license": "MIT",
+  "keywords": ["testing", "phpunit", "psr-7", "psr-15", "database", "multitenant", "framework"],
+  "homepage": "https://github.com/gouveatech/testing",
+  "authors": [
+    {
+      "name": "Angelo Gouvea",
+      "homepage": "https://github.com/gouveatech"
+    }
+  ],
+  "support": {
+    "issues": "https://github.com/gouveatech/testing/issues",
+    "source": "https://github.com/gouveatech/testing",
+    "security": "https://github.com/gouveatech/testing/security/policy"
+  },
+  "require": {
+    "php": ">=8.1 <8.6",
+    "phpunit/phpunit": "^10.5 || ^11.5 || ^12.0",
+    "psr/http-factory": "^1.1",
+    "psr/http-message": "^2.0",
+    "psr/http-server-handler": "^1.0"
+  },
+  "require-dev": {
+    "gouveatech/authentication": "^0.1.1",
+    "gouveatech/authorization": "^0.1.0",
+    "gouveatech/core": "^0.1.0",
+    "gouveatech/datalayer": "^0.2.0",
+    "gouveatech/events": "^0.1.0",
+    "gouveatech/http": "^0.1.0",
+    "gouveatech/multitenant": "^0.1.0",
+    "gouveatech/persistence": "^0.2.0",
+    "gouveatech/session": "^0.1.0",
+    "gouveatech/validator": "^0.1.0",
+    "nyholm/psr7": "^1.8.2",
+    "phpstan/phpstan": "^2.1",
+    "psr/event-dispatcher": "^1.0"
+  },
+  "suggest": {
+    "nyholm/psr7": "^1.8.2 for the default PSR-17 factories of the HTTP test client.",
+    "gouveatech/core": "^0.1.0 for application bootstrap, the test container and per-test execution scopes.",
+    "gouveatech/http": "^0.1.0 to test the official HTTP kernel in-process.",
+    "gouveatech/datalayer": "^0.2.0 for database assertions, rollback and explicit reset strategies.",
+    "gouveatech/persistence": "^0.2.0 for nested test transactions, shared test connections, factories and seeders.",
+    "gouveatech/session": "^0.1.0 for in-memory test sessions and a controllable session clock.",
+    "gouveatech/authentication": "^0.1.1 for simulated and session-backed test identities.",
+    "gouveatech/authorization": "^0.1.0 for in-memory permission providers, audit recording and decision assertions.",
+    "gouveatech/multitenant": "^0.1.0 for synthetic tenants, explicit tenant scopes and isolation assertions.",
+    "gouveatech/validator": "^0.1.0 for validation result assertions.",
+    "psr/event-dispatcher": "^1.0 for the recording event dispatcher (gouveatech/events implements it)."
+  },
+  "autoload": {
+    "psr-4": {
+      "GouveaTech\\Testing\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "GouveaTech\\Testing\\Tests\\": "tests/",
+      "GouveaTech\\Testing\\Examples\\SyntheticApp\\": "examples/synthetic-app/src/",
+      "GouveaTech\\Testing\\Examples\\SyntheticApp\\Tests\\": "examples/synthetic-app/tests/"
+    }
+  },
+  "scripts": {
+    "validate-metadata": "composer validate --strict",
+    "lint": "php scripts/lint.php",
+    "test": "phpunit --configuration phpunit.xml.dist --exclude-group mysql,pgsql --fail-on-skipped",
+    "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+    "security-audit": "composer audit --locked",
+    "consumer-check": "php scripts/consumer-check.php",
+    "minimal-check": "php scripts/minimal-check.php",
+    "check": [
+      "@validate-metadata",
+      "@lint",
+      "@test",
+      "@analyse",
+      "@security-audit"
+    ]
+  },
+  "config": {
+    "sort-packages": true,
+    "allow-plugins": {},
+    "platform-check": true,
+    "platform": {
+      "php": "8.1.0"
+    }
+  },
+  "minimum-stability": "stable",
+  "prefer-stable": true
+}

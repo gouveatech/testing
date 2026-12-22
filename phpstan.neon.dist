@@ -1,0 +1,12 @@
+parameters:
+  level: max
+  phpVersion: 80100
+  paths:
+    - src
+    - tests
+    - examples
+    - scripts
+  checkUninitializedProperties: true
+  reportUnmatchedIgnoredErrors: true
+  additionalConstructors:
+    - PHPUnit\Framework\TestCase::setUp

@@ -1,0 +1,222 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, pdo_mysql, pdo_pgsql, pdo_sqlite, xml, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Validate, lint, test (unit, integration on SQLite, synthetic app), analyse and audit online
+        run: composer check
+
+  databases:
+    name: MySQL 8.4 + PostgreSQL 17 / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3', '8.4', '8.5']
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: synthetic-root-only-in-ci
+          MYSQL_DATABASE: gouveatech_testing_test
+          MYSQL_USER: gt_testing
+          MYSQL_PASSWORD: synthetic-ci-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -psynthetic-root-only-in-ci"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: gt_testing
+          POSTGRES_PASSWORD: synthetic-ci-password
+          POSTGRES_DB: gouveatech_testing_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U gt_testing -d gouveatech_testing_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      # The guard: APP_ENV alone is not enough; the destructive opt-in and the exact allowlist are required too.
+      APP_ENV: test
+      GT_TESTING_DESTRUCTIVE: '1'
+      GT_TESTING_DATABASES: 'mysql://127.0.0.1:3306/gouveatech_testing_test pgsql://127.0.0.1:5432/gouveatech_testing_test'
+      GT_TESTING_MYSQL_DSN: 'mysql:host=127.0.0.1;port=3306;dbname=gouveatech_testing_test;charset=utf8mb4'
+      GT_TESTING_MYSQL_USER: gt_testing
+      GT_TESTING_MYSQL_PASSWORD: synthetic-ci-password
+      GT_TESTING_REQUIRE_MYSQL: '1'
+      GT_TESTING_PGSQL_DSN: 'pgsql:host=127.0.0.1;port=5432;dbname=gouveatech_testing_test'
+      GT_TESTING_PGSQL_USER: gt_testing
+      GT_TESTING_PGSQL_PASSWORD: synthetic-ci-password
+      GT_TESTING_REQUIRE_PGSQL: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, pdo_mysql, pdo_pgsql, pdo_sqlite, xml, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Install locked dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Run every test, server groups included (a missing server fails, never skips)
+        run: vendor/bin/phpunit --fail-on-skipped --log-junit junit.xml
+
+      - name: Report failed tests as annotations
+        if: failure()
+        run: php scripts/junit-annotations.php junit.xml
+
+  phpunit-versions:
+    name: PHPUnit ${{ matrix.phpunit }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            phpunit: '^11.5'
+          - php: '8.5'
+            phpunit: '^11.5'
+          - php: '8.3'
+            phpunit: '^12.0'
+          - php: '8.5'
+            phpunit: '^12.0'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, pdo_sqlite, xml, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Resolve the declared PHPUnit major for this PHP
+        run: |
+          composer config platform.php "${{ matrix.php }}.0"
+          composer update "phpunit/phpunit:${{ matrix.phpunit }}" --with-all-dependencies --no-interaction --no-progress
+
+      - name: Run the suite (server groups excluded, no skips allowed)
+        run: vendor/bin/phpunit --exclude-group mysql,pgsql --fail-on-skipped --log-junit junit.xml
+
+      - name: Report failed tests as annotations
+        if: failure()
+        run: php scripts/junit-annotations.php junit.xml
+
+  consumer:
+    name: Composer consumer / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: dom, mbstring, pdo_sqlite, xml, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Install the git archive in a clean project and run the distributed synthetic application
+        run: php scripts/consumer-check.php
+
+  minimal:
+    name: Minimal install / PHP ${{ matrix.php }} / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        php: ['8.1', '8.5']
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, mbstring, xml, xmlwriter
+          tools: composer:v2
+          coverage: none
+
+      - name: Install without optional packages and use what needs none of them
+        run: php scripts/minimal-check.php
+
+  code-audit:
+    name: Code Audit and Git metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Get the pinned Code Audit release
+        run: git clone --quiet --depth 1 --branch v1.1.0 https://github.com/gouveatech/gouveatech-code-audit.git "$RUNNER_TEMP/gtaudit"
+
+      - name: Scan repository content
+        run: python -X utf8 "$RUNNER_TEMP/gtaudit/gtaudit.py" scan . --fail-on low
+
+      - name: Audit commit metadata
+        run: python -X utf8 "$RUNNER_TEMP/gtaudit/gtaudit.py" git-meta --range HEAD --config .github/gtaudit-policy.json --lang en

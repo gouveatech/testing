@@ -1,0 +1,10 @@
+/vendor/
+/.phpunit.cache/
+/.phpunit.result.cache
+/.phpunit-watcher.yml
+/.phpstan-cache/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+/.gt-agentes/
