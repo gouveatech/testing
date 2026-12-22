@@ -13,7 +13,10 @@ use GouveaTech\Persistence\Seeding\SeederRunner;
 use GouveaTech\Persistence\Transaction\TransactionManager;
 use GouveaTech\Testing\Database\Internal\RollbackSignal;
 use GouveaTech\Testing\Database\Internal\TestRun;
+use GouveaTech\Testing\Database\Reset\ResetContext;
+use GouveaTech\Testing\Database\Reset\ResetPlan;
 use GouveaTech\Testing\Database\Reset\ResetStrategy;
+use GouveaTech\Testing\Database\Reset\ResetStatement;
 use GouveaTech\Testing\Exception\ImplicitCommitException;
 use GouveaTech\Testing\Exception\InvalidTestConfigurationException;
 use GouveaTech\Testing\Exception\TransactionOwnershipException;
@@ -21,14 +24,13 @@ use GouveaTech\Testing\Exception\UnsafeDatabaseOperationException;
 use Throwable;
 
 /**
- * An authorized handle to a disposable test database. Every write the toolkit performs (rollback transactions,
- * resets, factories, seeders, file removal) goes through the DatabaseGuard first; read-only assertions do not need
- * authorization. The handle never takes over a transaction it did not open.
+ * An authorized handle to a disposable test database. Database operations performed through the handle revalidate
+ * the guard and live database identity; reset statements are checked individually. The raw Connection accessor is
+ * available for integration work, but SQL executed directly through it is the consumer's responsibility. The handle
+ * never takes over a transaction it did not open.
  */
 final class TestDatabase
 {
-    private bool $verified = false;
-
     private function __construct(
         private readonly Connection $connection,
         private readonly DatabaseTarget $target,
@@ -96,6 +98,8 @@ final class TestDatabase
 
     public function assertions(): DatabaseAssertions
     {
+        $this->verify('read database assertions');
+
         return new DatabaseAssertions($this->connection);
     }
 
@@ -194,9 +198,36 @@ final class TestDatabase
         if ($this->connection->inTransaction() || ($this->transactions()?->inTransaction() ?? false)) {
             throw new TransactionOwnershipException('Refusing to reset while a transaction is open on this connection.');
         }
+        // Build every read-only plan before the first write. A malformed or cross-database later strategy cannot
+        // leave earlier tables partially reset.
+        /** @var list<array{name: string, plan: ResetPlan}> $plans */
+        $plans = [];
+        $driver = $this->connection->driver();
+        $context = new ResetContext(
+            $this->target,
+            $driver,
+            $driver === 'sqlite' && $this->connection->fetchOne("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'") !== null,
+            [$this->connection, 'quoteIdentifier'],
+        );
         foreach ($strategies as $strategy) {
-            $this->guard->authorize($this->target, $strategy->name());
-            $strategy->reset($this->connection);
+            $this->verify('plan ' . $strategy->name());
+            $plans[] = ['name' => $strategy->name(), 'plan' => $strategy->plan($context)];
+        }
+        foreach ($plans as $planned) {
+            $name = $planned['name'];
+            $plan = $planned['plan'];
+            try {
+                foreach ($plan->before as $statement) {
+                    $this->executeResetStatement($statement, $name);
+                }
+                foreach ($plan->statements as $statement) {
+                    $this->executeResetStatement($statement, $name);
+                }
+            } finally {
+                foreach ($plan->after as $statement) {
+                    $this->executeResetStatement($statement, $name . ' cleanup');
+                }
+            }
         }
     }
 
@@ -270,12 +301,12 @@ final class TestDatabase
 
     private function verify(string $operation): void
     {
-        if (!$this->verified) {
-            $this->guard->verifyConnection($this->connection, $this->target, $operation);
-            $this->verified = true;
+        $this->guard->verifyConnection($this->connection, $this->target, $operation);
+    }
 
-            return;
-        }
-        $this->guard->authorize($this->target, $operation);
+    private function executeResetStatement(ResetStatement $statement, string $operation): void
+    {
+        $this->verify($operation);
+        $this->connection->executeStatement($statement->sql, $statement->parameters);
     }
 }

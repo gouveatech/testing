@@ -21,14 +21,14 @@ The assets a testing toolkit can harm are not the application under test. They a
 
 *Mitigations:*
 
-- Every write (rollback transactions, resets, factories, seeders, SQLite file removal) passes the guard. Read-only assertions are the only exception.
+- Writes performed through guarded `TestDatabase` operations are checked; resets are plans executed by `TestDatabase` with a live connection identity check before each statement. Assertions also recheck connection identity. SQL executed directly by consumer test code through the exposed `Connection` is outside the guard.
 - `APP_ENV=test` is necessary and never sufficient. A separate `GT_TESTING_DESTRUCTIVE=1` is also needed, and so is an **exact** entry in `GT_TESTING_DATABASES`. Host spelling, port and driver must all match: `localhost` and `127.0.0.1` are different entries, and there are no wildcards.
 - The database (or file) name must contain a `test`/`tests`/`testing` segment. A production marker (`prod`, `production`, `live`, `prd`) in the host, database, user or file name refuses the target even when it is listed.
 - `GT_TESTING_FORBIDDEN_DATABASES` refuses a target by identity or by database name on any host. An entry both allowed and forbidden refuses everything.
 - Non-loopback hosts need a second opt-in, `GT_TESTING_REMOTE_HOSTS`.
 - A variable with contradictory values across `getenv()`, `$_ENV` and `$_SERVER` makes the whole configuration ambiguous, and everything is refused.
-- After connecting, the server is asked which database it serves; a mismatch is refused. This catches DSNs that resolve elsewhere, such as SQLite symlinks or a connection handed over for the wrong configuration.
-- Authorization is checked again before every later write.
+- After connecting and before each later `TestDatabase` operation, the server is asked which database it serves; a mismatch is refused. This catches a changed current database and SQLite file mismatches. Reset plans are executed statement by statement with this check.
+- The guard checks the driver and database name/file, but DataLayer does not expose a trusted actual server endpoint for an already-open `Connection`. A foreign server with the same database name cannot be ruled out by this check alone; consumers must use dedicated disposable credentials and infrastructure that cannot reach production.
 
 *Tested adversarially* in `tests/Unit/Database/DatabaseGuardTest.php`, `DatabaseTargetTest.php` and `TestDatabaseTest.php`, and against real servers in `tests/Integration`.
 
@@ -47,9 +47,9 @@ The assets a testing toolkit can harm are not the application under test. They a
 
 Paths are normalized (`..`, case on Windows) before comparison.
 
-### T3. SQL injection through assertions or resets
+### T3. SQL injection or reset escape through table identifiers
 
-*Mitigations:* table and column names go through DataLayer's identifier validation, and every criterion value is a bound parameter. Positional criteria, non-scalar values and non-string table names are refused with a clear exception before any SQL runs. Reset strategies take an explicit list of validated, quoted names. They add no `CASCADE`, so a reset cannot reach tables you did not name.
+*Mitigations:* table and column names go through DataLayer's identifier validation, and every criterion value is a bound parameter. Positional criteria, non-scalar values and non-string table names are refused with a clear exception before any SQL runs. Reset strategies only produce plans; the guarded handle executes them. SQLite qualified names are restricted to `main`, MySQL qualified names must use the authorized database, and PostgreSQL names remain within the already-verified database. Built-in plans add no `CASCADE` and include only explicitly listed tables. Custom strategies are trusted code and must produce safe SQL.
 
 ### T4. Interfering with transactions the consumer owns
 
@@ -67,6 +67,7 @@ Paths are normalized (`..`, case on Windows) before comparison.
 
 - Failure messages carry a redacted, length-limited excerpt of the body.
 - Values of secret-looking columns (`pass`, `secret`, `token`, `hash`, `key`, `salt`, `otp`, `pin`) are replaced in database assertion messages.
+- Other string criteria are length-limited and JSON-escaped, so terminal controls and invalid UTF-8 cannot forge CI log lines.
 - `assertDoesNotExpose()` reports the index and length of a found secret, never its value.
 - Guard refusals print the credential-free identity only.
 - `SyntheticUser` redacts its hash in dumps, and `DatabaseTarget` never stores a password.
@@ -89,8 +90,9 @@ Paths are normalized (`..`, case on Windows) before comparison.
 
 *Mitigations:*
 
-- The in-memory session store follows the official contract: changes are buffered until `close()`, `abort()` discards them, and a regenerated ID is never restored.
+- The in-memory session store follows the official contract: changes are buffered until `close()`, `abort()` discards them, and a regenerated ID is revoked before its lock is released, so another scope cannot reopen the previous identity.
 - Each ID is locked while open, so two scopes cannot open the same session.
+- Storage refuses `clear()` while a session is open, preserving the lock and leak-detection state.
 - An unknown or malformed requested ID is replaced by a fresh one, never adopted.
 - Session values pass the Session package's validator, which allows only scalars and arrays, copied by value.
 
@@ -110,7 +112,7 @@ Paths are normalized (`..`, case on Windows) before comparison.
 *Mitigations:*
 
 - `TestClient` calls the handler in process and has no network code.
-- Redirects are not followed by default. When they are, only the request's host and explicitly allowed hosts are followed, and anything else throws before a request is built.
+- Redirects are not followed by default. When they are, only the current/base origin and explicitly allowed hosts are followed. After the first cross-origin hop, authorization/proxy credentials, raw cookies and stale `Host` values stay stripped for the rest of that chain; destination-scoped jar cookies are rebuilt for each hop.
 - The toolkit opens no connection other than the configured database.
 
 ### T11. Misuse of fixtures

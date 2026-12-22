@@ -86,6 +86,46 @@ final class SessionAndAuthenticationTest extends TestCase
         $store->abort();
     }
 
+    public function testRegenerationRevokesTheOldIdBeforeReleasingItsLock(): void
+    {
+        $storage = new InMemorySessionStorage();
+        $store = new InMemorySessionStore($storage);
+        $store->start(new SessionConfiguration());
+        $store->set('role', 'synthetic-admin');
+        $old = $store->id();
+        $store->close();
+
+        $store->start(new SessionConfiguration(), $old);
+        $store->regenerate();
+        self::assertFalse($storage->exists($old), 'The old ID is revoked before another scope can open it.');
+
+        $attacker = new InMemorySessionStore($storage);
+        $attacker->start(new SessionConfiguration(), $old);
+        self::assertNotSame($old, $attacker->id());
+        self::assertFalse($attacker->has('role'), 'A stale ID cannot reopen the previous identity.');
+
+        $attacker->abort();
+        $store->abort();
+        self::assertFalse($storage->hasOpenSessions());
+    }
+
+    public function testStorageCannotBeClearedWhileAStoreIsActive(): void
+    {
+        $storage = new InMemorySessionStorage();
+        $store = new InMemorySessionStore($storage);
+        $store->start(new SessionConfiguration());
+
+        try {
+            $storage->clear();
+            self::fail('Clearing storage removed the active-session lock.');
+        } catch (SessionStorageException) {
+            self::assertTrue($storage->hasOpenSessions());
+        }
+
+        $store->close();
+        self::assertFalse($storage->hasOpenSessions());
+    }
+
     public function testRegenerateAndDestroyOnClose(): void
     {
         $storage = new InMemorySessionStorage();

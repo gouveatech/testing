@@ -36,7 +36,7 @@ src/
 
 `TestClient::request()` builds a `ServerRequestInterface` with the PSR-17 factories: the URI is resolved against the base URI, then query, headers, cookies from the jar plus explicit ones, form, JSON, raw body or multipart, uploaded files, attributes and server parameters are added. The request goes to `RequestHandlerInterface::handle()`, and the response's `Set-Cookie` headers feed the jar.
 
-When redirects are enabled, the client checks each `Location` against the allowed hosts before building the next request, applies the method rules of RFC 9110 and records each hop (`RedirectHop`). The result is a `TestResponse`, which keeps the final PSR-7 response, the last request and the hops. Bodies are read once and cached.
+When redirects are enabled, the client checks each `Location` against the current/base origin and allowed hosts before building the next request, applies the method rules of RFC 9110 and records each hop (`RedirectHop`). After an origin change it continues stripping authorization/proxy credentials, raw cookies and stale `Host` values on later hops, and restores only destination-scoped cookies from the jar. The result is a `TestResponse`, which keeps the final PSR-7 response, the last request and the hops. Bodies are read once and cached.
 
 Multipart requests leave the body empty and fill `parsedBody` and `uploadedFiles`, exactly as a PHP SAPI would. JSON requests leave `parsedBody` null, because body parsing is the application's middleware's job.
 
@@ -55,9 +55,11 @@ ConnectionConfig ──DatabaseTarget::fromConfig──▶ identity (no connecti
         ▼                                             │
 Connection::connect ◀─────────────────────────────────┘
         │
-DatabaseGuard::verifyConnection (ask the server which database it serves)
+DatabaseGuard::verifyConnection (confirm live driver and database identity)
         │
-TestDatabase ── withinRollback / reset / create / seed ── authorize again each time
+TestDatabase ── each operation ── verify live database identity
+        │
+reset strategy ── read-only ResetPlan ── verify before each statement ── execute
 ~~~
 
 `withinRollback()` runs the test callback inside `TransactionManager::transaction()` when Persistence is installed. It uses the registry's manager, or one created for the handle, so nested transactions become savepoints. Without Persistence it uses `Connection::transaction()`. The callback's normal return is turned into a private `RollbackSignal` exception, so the manager rolls back. After the callback the handle checks that its transaction is still open; if not, it throws `ImplicitCommitException`.
@@ -77,6 +79,7 @@ Persistence registers `ConnectionRegistry` as a scoped service. In-process HTTP 
 ## Decisions and real limitations
 
 - **MySQL DDL cannot be rolled back.** The toolkit detects and reports it; resets are explicit.
+- **DatabaseGuard cannot prove server ownership for an already-open connection.** DataLayer does not expose a trusted endpoint from `Connection`; the guard verifies driver and current database name. Consumers must supply dedicated disposable infrastructure and credentials.
 - **One shared connection for HTTP database tests.** This is required by Persistence's scoped registry. It is a test-only topology, documented and opt-in.
 - **Services captured by providers are not overridable.** `override()` replaces container entries. An object a provider captured in a closure at registration time keeps its reference.
 - **SQLite files on Windows** cannot be deleted while any PDO handle is open, including one held by an exception trace. Removal throws instead of leaving the file behind silently.

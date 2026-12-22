@@ -13,6 +13,7 @@ use GouveaTech\Testing\Http\TestClient;
 use GouveaTech\Testing\Tests\Support\EchoHandler;
 use Nyholm\Psr7\Response;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\AssertionFailedError;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -140,6 +141,24 @@ final class TestClientTest extends TestCase
         $client->get('/home')->assertJsonPath('cookies', []);
     }
 
+    public function testResponseCookieAssertionsUseTheInjectedTestClock(): void
+    {
+        $handler = new EchoHandler([
+            'GET /' => static fn (): ResponseInterface => new Response(204, [
+                'Set-Cookie' => 'session=synthetic; Expires=Mon, 01 Jun 2020 00:00:00 GMT',
+            ]),
+        ]);
+        $clock = new TestClock('2020-01-01T00:00:00+00:00');
+        $response = (new TestClient($handler, clock: $clock))->get('/');
+
+        $cookie = $response->cookie('session');
+        self::assertNotNull($cookie);
+        self::assertFalse($cookie->isExpired($clock->timestamp()));
+
+        $this->expectException(AssertionFailedError::class);
+        $response->assertCookieExpired('session');
+    }
+
     public function testSecureCookiesAreNotSentOverPlainHttp(): void
     {
         $client = (new TestClient(new EchoHandler(), baseUri: 'http://localhost'))
@@ -201,6 +220,59 @@ final class TestClientTest extends TestCase
         $allowed = (new TestClient($handler))->followingRedirects(allowedHosts: ['evil.example']);
         $allowed->get('/out')->assertOk()->assertJsonPath('uri', 'https://evil.example/steal');
         self::assertSame('evil.example', $handler->received[2]->getUri()->getHost(), 'Allowed hosts are still served in-process.');
+    }
+
+    public function testAllowedCrossOriginRedirectDoesNotForwardOriginCredentials(): void
+    {
+        $handler = new EchoHandler([
+            'GET /start' => static fn (): ResponseInterface => new Response(302, ['Location' => 'https://tenant-b.example.test/next']),
+            'GET /next' => static fn (): ResponseInterface => new Response(302, ['Location' => '/collect']),
+        ]);
+        $client = (new TestClient($handler))
+            ->withHeader('Authorization', 'Bearer synthetic-secret')
+            ->withHeader('Proxy-Authorization', 'Basic synthetic-secret')
+            ->withHeader('Host', 'tenant-a.example.test')
+            ->withHeader('X-Trace', 'synthetic-trace')
+            ->withCookie('sid', 'synthetic-session')
+            ->followingRedirects(5, ['tenant-b.example.test']);
+
+        $response = $client->get('/start');
+        $response->assertOk()
+            ->assertJsonMissingPath('headers.Authorization')
+            ->assertJsonMissingPath('headers.Proxy-Authorization')
+            ->assertJsonPath('headers.X-Trace', 'synthetic-trace')
+            ->assertJsonPath('cookies', []);
+        self::assertFalse($response->request()->hasHeader('Cookie'));
+        self::assertSame('tenant-b.example.test', $response->request()->getHeaderLine('Host'));
+        self::assertSame([], $response->request()->getCookieParams());
+    }
+
+    public function testSameOriginRedirectKeepsTheConfiguredCredentials(): void
+    {
+        $handler = new EchoHandler([
+            'GET /start' => static fn (): ResponseInterface => new Response(302, ['Location' => '/finish']),
+        ]);
+        $client = (new TestClient($handler))
+            ->withHeader('Authorization', 'Bearer synthetic-secret')
+            ->withCookie('sid', 'synthetic-session')
+            ->followingRedirects();
+
+        $client->get('/start')
+            ->assertOk()
+            ->assertJsonPath('headers.Authorization', 'Bearer synthetic-secret')
+            ->assertJsonPath('cookies.sid', 'synthetic-session');
+    }
+
+    public function testRelativeRedirectFromAnAbsoluteRequestKeepsItsCurrentOrigin(): void
+    {
+        $handler = new EchoHandler([
+            'GET /start' => static fn (): ResponseInterface => new Response(302, ['Location' => '/finish']),
+        ]);
+
+        (new TestClient($handler))->followingRedirects()
+            ->get('https://tenant-a.example.test/start')
+            ->assertOk()
+            ->assertJsonPath('uri', 'https://tenant-a.example.test/finish');
     }
 
     public function testRedirectLoopsStopAtTheLimit(): void

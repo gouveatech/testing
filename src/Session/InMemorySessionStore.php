@@ -27,9 +27,6 @@ final class InMemorySessionStore implements SessionStoreInterface
 
     private bool $abortRequested = false;
 
-    /** @var list<string> IDs to delete from storage when the session is committed */
-    private array $obsoleteIds = [];
-
     public function __construct(private readonly InMemorySessionStorage $storage)
     {
     }
@@ -49,7 +46,6 @@ final class InMemorySessionStore implements SessionStoreInterface
         $this->data = $this->storage->read($id);
         $this->active = true;
         $this->abortRequested = false;
-        $this->obsoleteIds = [];
     }
 
     public function isActive(): bool
@@ -106,20 +102,22 @@ final class InMemorySessionStore implements SessionStoreInterface
         if (!$this->storage->lock($new)) {
             throw new SessionStorageException('A fresh test session ID collided with an open session.');
         }
+        // Revoke the old ID while its lock is still held. Releasing it first lets another scope reopen the old
+        // identity before the next close()/abort() reaches the queued deletion.
+        $this->storage->delete($old);
         $this->storage->unlock($old);
-        $this->obsoleteIds[] = $old;
         $this->id = $new;
     }
 
     public function destroy(): void
     {
         $this->assertActive();
-        $this->obsoleteIds[] = (string) $this->id;
-        $this->storage->unlock((string) $this->id);
+        $id = (string) $this->id;
+        $this->storage->delete($id);
+        $this->storage->unlock($id);
         $this->data = [];
         $this->id = null;
         $this->active = false;
-        $this->commitObsolete();
     }
 
     public function abort(): void
@@ -128,9 +126,8 @@ final class InMemorySessionStore implements SessionStoreInterface
         if (!$this->active) {
             return;
         }
-        // Discard changes; an ID replaced by regeneration is not restored, so delete it now.
+        // Discard changes. Regenerated IDs were revoked at regeneration time and are never restored.
         $this->storage->unlock((string) $this->id);
-        $this->commitObsolete();
         $this->active = false;
         $this->data = [];
         $this->id = null;
@@ -146,18 +143,9 @@ final class InMemorySessionStore implements SessionStoreInterface
             $this->storage->write($id, $this->data);
         }
         $this->storage->unlock($id);
-        $this->commitObsolete();
         $this->active = false;
         $this->data = [];
         $this->id = null;
-    }
-
-    private function commitObsolete(): void
-    {
-        foreach ($this->obsoleteIds as $obsolete) {
-            $this->storage->delete($obsolete);
-        }
-        $this->obsoleteIds = [];
     }
 
     private function assertActive(): void

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace GouveaTech\Testing\Database\Reset;
 
-use GouveaTech\DataLayer\Connection;
 use GouveaTech\Testing\Exception\InvalidTestConfigurationException;
+use GouveaTech\Testing\Exception\UnsafeDatabaseOperationException;
 use InvalidArgumentException;
 
 /** @internal An explicit, ordered, duplicate-free list of tables, quoted by DataLayer's identifier rules. */
@@ -33,12 +33,24 @@ final class TableList
     }
 
     /** @return list<string> */
-    public function quoted(Connection $connection): array
+    public function quoted(ResetContext $context): array
     {
         $quoted = [];
         foreach ($this->tables as $table) {
+            $separator = strpos($table, '.');
+            if ($separator !== false) {
+                $schema = substr($table, 0, $separator);
+                $allowed = match ($context->driver) {
+                    'mysql' => $schema === $context->target->database,
+                    'sqlite' => strtolower($schema) === 'main',
+                    default => true,
+                };
+                if (!$allowed) {
+                    throw new UnsafeDatabaseOperationException('A reset strategy cannot address a table outside the authorized database.');
+                }
+            }
             try {
-                $quoted[] = $connection->quoteIdentifier($table);
+                $quoted[] = $context->quoteIdentifier($table);
             } catch (InvalidArgumentException $failure) {
                 throw new InvalidTestConfigurationException('A reset strategy received an invalid table name.', 0, $failure);
             }

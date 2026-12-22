@@ -35,6 +35,14 @@ final class CookieTest extends TestCase
         self::assertSame('/', Cookie::fromSetCookieHeader('a=1', 'h', '', self::NOW)?->path);
     }
 
+    public function testVeryLargeMaxAgeSaturatesWithoutIntegerOverflow(): void
+    {
+        $cookie = Cookie::fromSetCookieHeader('sid=x; Max-Age=999999999999999999999999999999', 'host.test', '/', self::NOW);
+
+        self::assertNotNull($cookie);
+        self::assertSame(PHP_INT_MAX, $cookie->expiresAt);
+    }
+
     public function testRejectsCookiesAUserAgentMustIgnore(): void
     {
         self::assertNull(Cookie::fromSetCookieHeader('novalue', 'h', '/', self::NOW));

@@ -75,7 +75,7 @@ Methods: `get`, `head`, `options`, `post`, `put`, `patch`, `delete`, the JSON va
 
 **Cookies and sessions.** Each client has a cookie jar that follows RFC 6265 domain, path, `Secure` and expiry rules, so a session cookie set by one response is sent with the next request.
 
-**Redirects** are not followed unless you ask. `followingRedirects($max, $allowedHosts)` follows up to `$max` hops (1 to 20), only to the request's host or to hosts you list in `$allowedHosts`, switching to `GET` after 301/302/303 and keeping the method on 307/308. Every hop is still handled in process by the same handler. A redirect to any other host throws `ExternalRedirectException` before anything is requested: the toolkit never sends a request outside the handler.
+**Redirects** are not followed unless you ask. `followingRedirects($max, $allowedHosts)` follows up to `$max` hops (1 to 20), only to the current or base origin or to hosts you list in `$allowedHosts`, switching to `GET` after 301/302/303 and keeping the method on 307/308. Every hop is still handled in process by the same handler. After a redirect crosses origins, `Authorization`, proxy credentials, raw request cookies and stale `Host` values stay stripped for the rest of that redirect chain; the cookie jar sends only cookies scoped for each destination. A redirect to any other host throws `ExternalRedirectException` before anything is requested: the toolkit never sends a request outside the handler.
 
 **Assertions** (`TestResponse`), all chainable:
 
@@ -89,6 +89,8 @@ Methods: `get`, `head`, `options`, `post`, `put`, `patch`, `delete`, the JSON va
 - leaks: `assertDoesNotExpose($secrets)` searches the body and headers for each secret, including its JSON-escaped, URL-encoded, HTML-escaped and base64 forms; `assertNoSensitiveData()` looks for password hashes, private keys, stack traces, PHP errors, SQL error states, credential-bearing DSNs and bearer tokens.
 
 Failure messages show a short, redacted excerpt of the body and never print the secret they found.
+
+Database assertion messages redact values for secret-like column names and JSON-escape string criteria, including terminal controls and invalid UTF-8, before displaying them.
 
 ## Application tests
 
@@ -146,16 +148,17 @@ A target is authorized only when **all** of these hold. `APP_ENV=test` on its ow
 7. A host other than loopback must also be listed in `GT_TESTING_REMOTE_HOSTS`.
 8. The configuration is unambiguous: a variable with different values in `getenv()`, `$_ENV` and `$_SERVER` refuses everything.
 
-The DSN is parsed without connecting. Anything that could make the target ambiguous is refused: repeated or unknown parameters, several hosts, a PostgreSQL DSN without a host, values libpq could re-split, `;;`, SQLite URI or query file names. After connecting, the guard asks the server which database it is actually using (`DATABASE()`, `current_database()`, `PRAGMA database_list`) and refuses a mismatch. Every later write is authorized again.
+The DSN is parsed without connecting. Anything that could make the target ambiguous is refused: repeated or unknown parameters, several hosts, a PostgreSQL DSN without a host, values libpq could re-split, `;;`, SQLite URI or query file names. After connecting, the guard asks the server which database it is actually using (`DATABASE()`, `current_database()`, `PRAGMA database_list`) and refuses a mismatch. Guarded database operations check the live identity again, and reset statements are checked individually. Reset strategies produce plans; they do not receive a writable connection. SQLite resets are confined to `main`, and a qualified MySQL table must name the authorized database.
 
-Read-only assertions need no authorization. Refusals name the rule that failed and never print credentials.
+Assertions also recheck the current database identity. Refusals name the rule that failed and never print credentials. The guard verifies driver and current database name (or SQLite main file); it cannot attest that a server with that same database name belongs to the consumer. Use a dedicated disposable server and credentials that cannot access production. The `connection()` accessor intentionally exposes the DataLayer connection for integration work; SQL executed directly through it is the consumer's responsibility, outside the toolkit guard.
 
 ### Rollback, ownership and resets
 
 - `withinRollback()` refuses to start when a transaction is already open on the connection, because that transaction belongs to someone else (`TransactionOwnershipException`). It never commits, rolls back or adopts a transaction it did not open.
 - With Persistence, the test transaction is opened through the `TransactionManager`, so the application's own transactions become savepoints and `afterCommit()` callbacks of rolled-back work never run.
 - **MySQL commits implicitly on DDL** (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`...). When the transaction ended before the rollback, `withinRollback()` throws `ImplicitCommitException` instead of pretending the changes were undone; reset explicitly. PostgreSQL and SQLite roll DDL back.
-- Resets are explicit: `DeleteRows`, `TruncateTables` (restarts identities; on MySQL, `disableForeignKeyChecks` turns the checks off only for the statement and restores them in every exit path) and `DropTables`. Table names are listed by you and validated; nothing is discovered automatically. No `CASCADE` is ever added. A reset refuses to run while a transaction is open.
+- Resets are explicit: `DeleteRows`, `TruncateTables` (restarts identities; on MySQL, `disableForeignKeyChecks` brackets the operation and restores checks in every exit path) and `DropTables`. Table names are listed by you and validated; nothing is discovered automatically. Strategies return plans, and `TestDatabase` revalidates the live database before each planned statement. SQLite resets are limited to `main`; qualified MySQL names must match the authorized database. Built-in strategies do not add `CASCADE`. A reset refuses to run while a transaction is open.
+- A custom `ResetStrategy` receives a `ResetContext`, not a writable `Connection`, and returns a `ResetPlan` of parameterized `ResetStatement` values. Custom strategies are trusted application code; keep their SQL explicit and safe. The built-in strategies validate qualified names against the target.
 - `create(Factory)` and `seed(...)` write through Persistence factories and seeders on the authorized connection.
 - `TestDatabase::removeSqliteFile()` deletes an authorized SQLite file and its journal files. On Windows a file cannot be deleted while any PDO handle is open; the method then throws instead of leaving the file behind silently.
 

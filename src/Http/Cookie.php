@@ -80,7 +80,9 @@ final class Cookie
                 case 'max-age':
                     if (preg_match('/\A-?[0-9]+\z/D', $attributeValue) === 1) {
                         $seconds = (int) $attributeValue;
-                        $expiresAt = $seconds <= 0 ? PHP_INT_MIN : $now + $seconds;
+                        $expiresAt = $seconds <= 0
+                            ? PHP_INT_MIN
+                            : ($seconds > PHP_INT_MAX - $now ? PHP_INT_MAX : $now + $seconds);
                         $maxAgeSeen = true;
                     }
                     break;

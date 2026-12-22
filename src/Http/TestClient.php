@@ -317,6 +317,7 @@ final class TestClient
         $request = $this->buildRequest($method, $uri, $options);
         $chain = [];
         $hops = 0;
+        $credentialsStripped = false;
 
         while (true) {
             $response = $this->handler->handle($request);
@@ -325,14 +326,14 @@ final class TestClient
             $status = $response->getStatusCode();
             $location = $response->getHeaderLine('Location');
             if ($this->maxRedirects === 0 || !in_array($status, [301, 302, 303, 307, 308], true) || $location === '') {
-                return new TestResponse($response, $request, $chain);
+                return new TestResponse($response, $request, $chain, $this->clock);
             }
 
             if ($hops >= $this->maxRedirects) {
                 throw new TooManyRedirectsException(sprintf('More than %d redirects were followed.', $this->maxRedirects));
             }
             $target = $this->resolveLocation($request->getUri(), $location);
-            if (!$this->mayFollow($target)) {
+            if (!$this->mayFollow($target, $request->getUri())) {
                 throw new ExternalRedirectException(sprintf(
                     'Refusing to follow a redirect to the host "%s"; allow it with followingRedirects(..., allowedHosts: [...]).',
                     $target->getHost(),
@@ -345,7 +346,14 @@ final class TestClient
             $nextMethod = $keepsMethod ? $request->getMethod() : ($request->getMethod() === 'HEAD' ? 'HEAD' : 'GET');
             $nextOptions = $keepsMethod ? $options : ['headers' => $options['headers'] ?? [], 'server' => $options['server'] ?? []];
             unset($nextOptions['query']);
+            $previousUri = $request->getUri();
             $request = $this->buildRequest($nextMethod, (string) $target, $nextOptions);
+            if (!$this->sameOrigin($previousUri, $target)) {
+                $credentialsStripped = true;
+            }
+            if ($credentialsStripped) {
+                $request = $this->sanitizeRedirectCredentials($request, $target);
+            }
         }
     }
 
@@ -509,20 +517,79 @@ final class TestClient
         return $current->withPath($path)->withQuery($relative->getQuery())->withFragment('');
     }
 
-    private function mayFollow(UriInterface $target): bool
+    private function mayFollow(UriInterface $target, UriInterface $current): bool
     {
         $scheme = strtolower($target->getScheme());
         if (!in_array($scheme, ['http', 'https'], true)) {
             return false;
         }
         $host = strtolower($target->getHost());
-        if ($host === strtolower($this->baseUri->getHost())
-            && $scheme === strtolower($this->baseUri->getScheme())
-            && $target->getPort() === $this->baseUri->getPort()) {
+        if ($this->sameOrigin($current, $target) || $this->sameOrigin($this->baseUri, $target)) {
             return true;
         }
 
         return in_array($host, $this->allowedRedirectHosts, true);
+    }
+
+    private function sameOrigin(UriInterface $left, UriInterface $right): bool
+    {
+        return strtolower($left->getScheme()) === strtolower($right->getScheme())
+            && strtolower($left->getHost()) === strtolower($right->getHost())
+            && $this->effectivePort($left) === $this->effectivePort($right);
+    }
+
+    private function effectivePort(UriInterface $uri): ?int
+    {
+        if ($uri->getPort() !== null) {
+            return $uri->getPort();
+        }
+
+        return match (strtolower($uri->getScheme())) {
+            'http' => 80,
+            'https' => 443,
+            default => null,
+        };
+    }
+
+    private function sanitizeRedirectCredentials(ServerRequestInterface $request, UriInterface $target): ServerRequestInterface
+    {
+        foreach (['Authorization', 'Proxy-Authorization', 'Cookie', 'Cookie2', 'Host'] as $header) {
+            $request = $request->withoutHeader($header);
+        }
+
+        // Only cookies scoped by the jar to the destination URI may cross an origin boundary. Per-request cookie
+        // options and raw Cookie headers belong to the original origin and are intentionally discarded.
+        $cookies = $this->cookies->forUri($target, $this->now());
+        $request = $request->withCookieParams($cookies);
+        if ($cookies !== []) {
+            $pairs = [];
+            foreach ($cookies as $name => $value) {
+                $pairs[] = $name . '=' . $value;
+            }
+            $request = $request->withHeader('Cookie', implode('; ', $pairs));
+        }
+        $request = $request->withHeader('Host', $this->hostHeader($target));
+
+        return $request;
+    }
+
+    private function hostHeader(UriInterface $uri): string
+    {
+        $host = trim($uri->getHost(), '[]');
+        if (str_contains($host, ':')) {
+            $host = '[' . $host . ']';
+        }
+        $port = $uri->getPort();
+        $defaultPort = match (strtolower($uri->getScheme())) {
+            'http' => 80,
+            'https' => 443,
+            default => null,
+        };
+        if ($port !== null && $port !== $defaultPort) {
+            $host .= ':' . $port;
+        }
+
+        return $host;
     }
 
     /**

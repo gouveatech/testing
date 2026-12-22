@@ -17,6 +17,7 @@ use GouveaTech\Testing\Database\DatabaseTarget;
 use GouveaTech\Testing\Database\PersistenceTestConnections;
 use GouveaTech\Testing\Database\Reset\DeleteRows;
 use GouveaTech\Testing\Database\Reset\DropTables;
+use GouveaTech\Testing\Database\Reset\ResetContext;
 use GouveaTech\Testing\Database\Reset\TruncateTables;
 use GouveaTech\Testing\Database\TestDatabase;
 use GouveaTech\Testing\Exception\ImplicitCommitException;
@@ -292,6 +293,70 @@ final class TestDatabaseTest extends TestCase
 
         $this->db()->reset(new DropTables(['people', 'missing_table']));
         self::assertNull($connection->fetchOne("SELECT name FROM sqlite_master WHERE name = 'people'"));
+    }
+
+    public function testResetPlanDoesNotWriteUntilTheAuthorizedDatabaseExecutesIt(): void
+    {
+        $this->insert('kept until authorized execution');
+        $strategy = new DeleteRows(['people']);
+
+        self::assertFalse((new \ReflectionClass($strategy))->hasMethod('reset'), 'Strategies expose plans, not an unguarded write method.');
+        $connection = $this->db()->connection();
+        $context = new ResetContext(
+            $this->db()->target(),
+            'sqlite',
+            $connection->fetchOne("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'") !== null,
+            [$connection, 'quoteIdentifier'],
+        );
+        $plan = $strategy->plan($context);
+        self::assertNotEmpty($plan->statements);
+        $this->db()->assertCount('people', 1);
+
+        $this->db()->reset($strategy);
+        $this->db()->assertEmpty('people');
+    }
+
+    public function testResetCannotTargetAnAttachedSqliteDatabase(): void
+    {
+        $connection = $this->db()->connection();
+        $connection->executeStatement("ATTACH DATABASE ':memory:' AS outside");
+        $connection->executeStatement('CREATE TABLE outside.protected (id INTEGER)');
+        $connection->executeStatement('INSERT INTO outside.protected (id) VALUES (1)');
+
+        try {
+            $this->db()->reset(new DropTables(['outside.protected']));
+            self::fail('A reset removed a table from an attached, unauthorized SQLite database.');
+        } catch (UnsafeDatabaseOperationException) {
+            self::assertSame(1, self::int($connection->scalar('SELECT COUNT(*) FROM outside.protected')));
+        }
+    }
+
+    public function testMysqlResetPlanRejectsAQualifiedDifferentDatabase(): void
+    {
+        $target = DatabaseTarget::fromConfig(ConnectionConfig::mysql('127.0.0.1', 'app_test'));
+        $context = new ResetContext(
+            $target,
+            'mysql',
+            false,
+            static fn (string $identifier): string => '`' . str_replace('.', '`.`', $identifier) . '`',
+        );
+
+        $this->expectException(UnsafeDatabaseOperationException::class);
+        (new DropTables(['other_test.protected']))->plan($context);
+    }
+
+    public function testDatabaseAssertionMessagesEscapeTerminalControlsAndInvalidUtf8(): void
+    {
+        $value = "line one\r\n\x1b[31mforged\xB1\x31";
+        try {
+            $this->db()->assertHas('people', ['name' => $value]);
+            self::fail('A missing synthetic row unexpectedly matched.');
+        } catch (AssertionFailedError $failure) {
+            self::assertStringNotContainsString("\r", $failure->getMessage());
+            self::assertStringNotContainsString("line one\r\n", $failure->getMessage());
+            self::assertStringNotContainsString("\x1b", $failure->getMessage());
+            self::assertStringContainsString('line one\\r\\n\\u001b[31mforged\\ufffd1', $failure->getMessage());
+        }
     }
 
     /** @return iterable<string, array{list<mixed>}> */

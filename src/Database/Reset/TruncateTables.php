@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace GouveaTech\Testing\Database\Reset;
 
-use GouveaTech\DataLayer\Connection;
-
 /**
  * Empty the listed tables and restart their identity counters. PostgreSQL: one TRUNCATE ... RESTART IDENTITY for
  * all of them (never CASCADE, which would empty unlisted tables). MySQL: TRUNCATE TABLE each, which is DDL and
@@ -28,35 +26,33 @@ final class TruncateTables implements ResetStrategy
         return 'truncate tables';
     }
 
-    public function reset(Connection $connection): void
+    public function plan(ResetContext $context): ResetPlan
     {
-        $quoted = $this->tables->quoted($connection);
-        switch ($connection->driver()) {
+        $quoted = $this->tables->quoted($context);
+        switch ($context->driver) {
             case 'pgsql':
-                $connection->executeStatement('TRUNCATE TABLE ' . implode(', ', $quoted) . ' RESTART IDENTITY');
-                break;
+                return new ResetPlan([new ResetStatement('TRUNCATE TABLE ' . implode(', ', $quoted) . ' RESTART IDENTITY')]);
             case 'mysql':
-                if ($this->disableForeignKeyChecks) {
-                    $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 0');
+                $statements = [];
+                foreach ($quoted as $table) {
+                    $statements[] = new ResetStatement('TRUNCATE TABLE ' . $table);
                 }
-                try {
-                    foreach ($quoted as $table) {
-                        $connection->executeStatement('TRUNCATE TABLE ' . $table);
-                    }
-                } finally {
-                    if ($this->disableForeignKeyChecks) {
-                        $connection->executeStatement('SET FOREIGN_KEY_CHECKS = 1');
-                    }
-                }
-                break;
+                return new ResetPlan(
+                    $statements,
+                    $this->disableForeignKeyChecks ? [new ResetStatement('SET FOREIGN_KEY_CHECKS = 0')] : [],
+                    $this->disableForeignKeyChecks ? [new ResetStatement('SET FOREIGN_KEY_CHECKS = 1')] : [],
+                );
             default:
-                $hasSequence = $connection->fetchOne("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sqlite_sequence'") !== null;
+                $statements = [];
                 foreach ($this->tables->tables as $index => $table) {
-                    $connection->executeStatement('DELETE FROM ' . $quoted[$index]);
-                    if ($hasSequence) {
-                        $connection->executeStatement('DELETE FROM sqlite_sequence WHERE name = ?', [$table]);
+                    $statements[] = new ResetStatement('DELETE FROM ' . $quoted[$index]);
+                    if ($context->hasSqliteSequence) {
+                        $separator = strrpos($table, '.');
+                        $name = $separator === false ? $table : substr($table, $separator + 1);
+                        $statements[] = new ResetStatement('DELETE FROM sqlite_sequence WHERE name = ?', [$name]);
                     }
                 }
+                return new ResetPlan($statements);
         }
     }
 }

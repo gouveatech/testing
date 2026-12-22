@@ -103,7 +103,7 @@ final class DatabaseAssertions
                 preg_match(self::SENSITIVE_COLUMN, (string) $column) === 1 => '[redacted]',
                 $value === null => 'NULL',
                 is_bool($value) => $value ? 'true' : 'false',
-                is_string($value) => '"' . (strlen($value) > 80 ? substr($value, 0, 80) . '...' : $value) . '"',
+                is_string($value) => self::describeString($value),
                 is_scalar($value) => (string) $value,
                 default => get_debug_type($value),
             };
@@ -111,5 +111,13 @@ final class DatabaseAssertions
         }
 
         return '{' . implode(', ', $parts) . '}';
+    }
+
+    private static function describeString(string $value): string
+    {
+        $truncated = strlen($value) > 80 ? substr($value, 0, 80) . '...' : $value;
+        $encoded = json_encode($truncated, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES);
+
+        return is_string($encoded) ? $encoded : '"[unrepresentable]"';
     }
 }

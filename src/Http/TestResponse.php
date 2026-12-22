@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace GouveaTech\Testing\Http;
 
+use GouveaTech\Testing\Clock\TestClock;
 use GouveaTech\Testing\Support\JsonPath;
 use GouveaTech\Testing\Support\SensitiveData;
 use JsonException;
@@ -30,6 +31,7 @@ final class TestResponse
         private readonly ResponseInterface $response,
         private readonly ServerRequestInterface $request,
         private readonly array $redirects = [],
+        private readonly ?TestClock $clock = null,
     ) {
     }
 
@@ -209,7 +211,7 @@ final class TestResponse
     {
         $uri = $this->request->getUri();
         foreach (array_reverse($this->response->getHeader('Set-Cookie')) as $header) {
-            $cookie = Cookie::fromSetCookieHeader($header, $uri->getHost(), $uri->getPath(), time());
+            $cookie = Cookie::fromSetCookieHeader($header, $uri->getHost(), $uri->getPath(), $this->now());
             if ($cookie !== null && $cookie->name === $name) {
                 return $cookie;
             }
@@ -241,7 +243,7 @@ final class TestResponse
     {
         $cookie = $this->cookie($name);
         Assert::assertNotNull($cookie, sprintf('The response does not touch the cookie "%s".', $name));
-        Assert::assertTrue($cookie->isExpired(time()), sprintf('Cookie "%s" is not expired by the response.', $name));
+        Assert::assertTrue($cookie->isExpired($this->now()), sprintf('Cookie "%s" is not expired by the response.', $name));
 
         return $this;
     }
@@ -264,6 +266,11 @@ final class TestResponse
         }
 
         return $this;
+    }
+
+    private function now(): int
+    {
+        return $this->clock?->timestamp() ?? time();
     }
 
     // ---- Text content -------------------------------------------------------------------------------------

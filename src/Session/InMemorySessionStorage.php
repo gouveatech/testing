@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace GouveaTech\Testing\Session;
 
+use GouveaTech\Session\Exception\SessionStorageException;
+
 /**
  * The backing memory of test sessions: one instance per test, shared by every request of that test, so a session
  * cookie survives from one in-process request to the next exactly as it would with a real store. Nothing is
@@ -53,8 +55,10 @@ final class InMemorySessionStorage
 
     public function clear(): void
     {
+        if ($this->locked !== []) {
+            throw new SessionStorageException('Test session storage cannot be cleared while a session is open.');
+        }
         $this->sessions = [];
-        $this->locked = [];
     }
 
     /** @internal */

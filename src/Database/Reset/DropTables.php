@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace GouveaTech\Testing\Database\Reset;
 
-use GouveaTech\DataLayer\Connection;
-
 /**
  * DROP TABLE IF EXISTS for each listed table, in the given order (children first). Never CASCADE. DDL commits
  * implicitly on MySQL; pair it with your migrations to rebuild the schema.
@@ -25,10 +23,13 @@ final class DropTables implements ResetStrategy
         return 'drop tables';
     }
 
-    public function reset(Connection $connection): void
+    public function plan(ResetContext $context): ResetPlan
     {
-        foreach ($this->tables->quoted($connection) as $table) {
-            $connection->executeStatement('DROP TABLE IF EXISTS ' . $table);
+        $statements = [];
+        foreach ($this->tables->quoted($context) as $table) {
+            $statements[] = new ResetStatement('DROP TABLE IF EXISTS ' . $table);
         }
+
+        return new ResetPlan($statements);
     }
 }

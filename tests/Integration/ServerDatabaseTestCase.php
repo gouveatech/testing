@@ -6,6 +6,7 @@ namespace GouveaTech\Testing\Tests\Integration;
 
 use GouveaTech\DataLayer\Connection;
 use GouveaTech\DataLayer\ConnectionConfig;
+use GouveaTech\DataLayer\Exception\QueryException;
 use GouveaTech\Testing\Database\DatabaseGuard;
 use GouveaTech\Testing\Database\DatabaseTarget;
 use GouveaTech\Testing\Database\PersistenceTestConnections;
@@ -51,19 +52,19 @@ abstract class ServerDatabaseTestCase extends TestCase
         $connection->executeStatement(sprintf('CREATE TABLE %s (%s, parent_id INT NOT NULL, FOREIGN KEY (parent_id) REFERENCES %s (id))%s', $this->table('child'), $id, $this->table('parent'), $engine));
     }
 
-    private function config(): ConnectionConfig
+    protected function config(): ConnectionConfig
     {
         return ServerDatabase::config($this->driver(), $this);
     }
 
-    private function db(): TestDatabase
+    protected function db(): TestDatabase
     {
         self::assertNotNull($this->database);
 
         return $this->database;
     }
 
-    private function table(string $name): string
+    protected function table(string $name): string
     {
         return $this->prefix . $name;
     }
@@ -194,7 +195,8 @@ abstract class ServerDatabaseTestCase extends TestCase
             try {
                 $this->db()->reset(new TruncateTables([$this->table('child'), $this->table('parent')]));
                 self::fail('MySQL truncated a referenced table with foreign key checks on.');
-            } catch (\Throwable) {
+            } catch (QueryException $failure) {
+                self::assertStringContainsString('foreign key constraint', strtolower($failure->getPrevious()?->getMessage() ?? $failure->getMessage()));
             }
             self::assertSame(1, self::int($connection->scalar('SELECT @@FOREIGN_KEY_CHECKS')));
             $this->db()->reset(new TruncateTables([$this->table('child'), $this->table('parent')], disableForeignKeyChecks: true));
