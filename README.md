@@ -211,7 +211,7 @@ The same scenarios run on SQLite, MySQL 8.4 and PostgreSQL 17.
 vendor/bin/phpunit -c vendor/gouveatech/testing/examples/synthetic-app/phpunit.xml.dist
 ~~~
 
-SQLite uses a temporary file authorized explicitly. The MySQL and PostgreSQL classes need a disposable server database, the guard variables, and `GT_TESTING_<DRIVER>_DSN`, `_USER` and `_PASSWORD`. Without a DSN they are skipped with a visible reason; with `GT_TESTING_REQUIRE_<DRIVER>=1` a missing server fails instead, which is how CI runs them.
+The default suite runs on SQLite, using a temporary file authorized explicitly. The MySQL and PostgreSQL classes form the `databases` suite (`--testsuite databases`). They need a disposable server database, the guard variables, and `GT_TESTING_<DRIVER>_DSN`, `_USER` and `_PASSWORD`. Without a DSN they are skipped with a visible reason; with `GT_TESTING_REQUIRE_<DRIVER>=1` a missing server fails instead, which is how CI runs them. This repository's own `phpunit.xml.dist` is split the same way.
 
 ## Quality gates
 

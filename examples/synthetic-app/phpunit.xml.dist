@@ -2,20 +2,28 @@
 <!--
   The synthetic application's homologation suite, runnable on its own:
     vendor/bin/phpunit -c vendor/gouveatech/testing/examples/synthetic-app/phpunit.xml.dist
-  SQLite runs everywhere (a temporary file, authorized explicitly). The MySQL and PostgreSQL classes need a
-  disposable server database and the guard variables described in the README; without GT_TESTING_<DRIVER>_DSN
-  they are skipped with a visible reason, and with GT_TESTING_REQUIRE_<DRIVER>=1 a missing server fails instead.
+  The default suite runs on SQLite (a temporary file, authorized explicitly). The "databases" suite
+  (select it with the testsuite option, value "databases") needs disposable MySQL and PostgreSQL databases and the guard variables
+  described in the README; without GT_TESTING_<DRIVER>_DSN its tests are skipped with a visible reason, and
+  with GT_TESTING_REQUIRE_<DRIVER>=1 a missing server fails instead.
 -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          bootstrap="bootstrap.php"
          colors="true"
          cacheResult="false"
+         defaultTestSuite="default"
          failOnRisky="true"
          failOnWarning="true"
          beStrictAboutOutputDuringTests="true">
     <testsuites>
-        <testsuite name="synthetic-app">
+        <testsuite name="default">
             <directory>tests</directory>
+            <exclude>tests/MysqlNotesTest.php</exclude>
+            <exclude>tests/PgsqlNotesTest.php</exclude>
+        </testsuite>
+        <testsuite name="databases">
+            <file>tests/MysqlNotesTest.php</file>
+            <file>tests/PgsqlNotesTest.php</file>
         </testsuite>
     </testsuites>
 </phpunit>

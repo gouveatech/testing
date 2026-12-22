@@ -33,8 +33,6 @@ assertDistributedFiles($installed);
     PHP_BINARY,
     $app . '/vendor/phpunit/phpunit/phpunit',
     '--configuration', $installed . '/examples/synthetic-app/phpunit.xml.dist',
-    '--exclude-group', 'mysql',
-    '--exclude-group', 'pgsql',
     '--fail-on-skipped',
 ], $app);
 if ($code !== 0) {

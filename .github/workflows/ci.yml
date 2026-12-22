@@ -102,12 +102,15 @@ jobs:
       - name: Install locked dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
 
-      - name: Run every test, server groups included (a missing server fails, never skips)
-        run: vendor/bin/phpunit --fail-on-skipped --log-junit junit.xml
+      - name: Run the default suite with the guard variables set
+        run: vendor/bin/phpunit --fail-on-skipped --log-junit junit-default.xml
+
+      - name: Run the server suites (a missing server fails, never skips)
+        run: vendor/bin/phpunit --testsuite databases --fail-on-skipped --log-junit junit-databases.xml
 
       - name: Report failed tests as annotations
         if: failure()
-        run: php scripts/junit-annotations.php junit.xml
+        run: for report in junit-*.xml; do php scripts/junit-annotations.php "$report"; done
 
   phpunit-versions:
     name: PHPUnit ${{ matrix.phpunit }} / PHP ${{ matrix.php }}
@@ -143,8 +146,8 @@ jobs:
           composer require "phpunit/phpunit:${{ matrix.phpunit }}" --no-update --no-interaction
           composer update --with-all-dependencies --no-interaction --no-progress
 
-      - name: Run the suite (server groups excluded, no skips allowed)
-        run: vendor/bin/phpunit --exclude-group mysql --exclude-group pgsql --fail-on-skipped --log-junit junit.xml
+      - name: Run the default suite (no skips allowed)
+        run: vendor/bin/phpunit --fail-on-skipped --log-junit junit.xml
 
       - name: Report failed tests as annotations
         if: failure()
