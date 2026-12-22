@@ -39,6 +39,6 @@ First release of the GouveaTech PHP Framework testing toolkit.
 - **Lifecycle:** `CleanupStack` (LIFO, aggregated failures) and the optional PHPUnit base class `GouveaTech\Testing\PHPUnit\TestCase`.
 - **Synthetic application:** `examples/synthetic-app`, a notes service built from stable GouveaTech packages, with a distributed homologation suite on SQLite, MySQL 8.4 and PostgreSQL 17.
 - **CI:**
-  - PHP 8.1 to 8.5 on Ubuntu and Windows, real MySQL 8.4 and PostgreSQL 17 servers, and PHPUnit 11.5 and 12;
+  - PHP 8.1 to 8.5 on Ubuntu and Windows, real MySQL 8.4 and PostgreSQL 17 servers, and PHPUnit 11.5 and 12 (the supported PHPUnit releases exclude every version with a published security advisory);
   - PHPStan at level max;
   - a Composer consumer, a minimal installation, and the Code Audit and Git metadata checks.

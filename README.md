@@ -7,7 +7,7 @@ Status: **0.1.0 candidate**, not yet tagged or published on Packagist.
 ## Requirements
 
 - PHP 8.1 through 8.5 and Composer 2.
-- PHPUnit 10.5, 11.5 or 12.
+- PHPUnit 10.5.62+, 11.5.50+ or 12.5.22+ (earlier releases of those lines have published security advisories).
 - MIT license.
 
 Required Composer dependencies are only `phpunit/phpunit`, `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`. Each integration below needs the package it integrates with, and nothing else is installed for you:

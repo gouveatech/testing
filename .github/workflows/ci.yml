@@ -118,13 +118,13 @@ jobs:
       matrix:
         include:
           - php: '8.2'
-            phpunit: '^11.5'
+            phpunit: '^11.5.50'
           - php: '8.5'
-            phpunit: '^11.5'
+            phpunit: '^11.5.50'
           - php: '8.3'
-            phpunit: '^12.0'
+            phpunit: '^12.5.22'
           - php: '8.5'
-            phpunit: '^12.0'
+            phpunit: '^12.5.22'
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -140,7 +140,8 @@ jobs:
       - name: Resolve the declared PHPUnit major for this PHP
         run: |
           composer config platform.php "${{ matrix.php }}.0"
-          composer update "phpunit/phpunit:${{ matrix.phpunit }}" --with-all-dependencies --no-interaction --no-progress
+          composer require "phpunit/phpunit:${{ matrix.phpunit }}" --no-update --no-interaction
+          composer update --with-all-dependencies --no-interaction --no-progress
 
       - name: Run the suite (server groups excluded, no skips allowed)
         run: vendor/bin/phpunit --exclude-group mysql --exclude-group pgsql --fail-on-skipped --log-junit junit.xml

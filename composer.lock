@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0abc5226d3d3721208ae3a23c9742544",
+    "content-hash": "430442754618b9f9a08068038dd8efa6",
     "packages": [
         {
             "name": "myclabs/deep-copy",
