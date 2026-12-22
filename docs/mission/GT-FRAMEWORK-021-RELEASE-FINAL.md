@@ -1,14 +1,14 @@
 # GT-FRAMEWORK-021: Testing v0.1.0 release and distribution homologation
 
 > **Retomada**
-> - Done and proven: annotated tag `v0.1.0` points to `29196870b38552d47d362fa1fca4ca1bcb1a2be3`; the GitHub Release is public.
-> - Done and proven: the public ZIP has 82 files matching the tagged tree; full and minimal Composer consumers passed.
-> - Blocker: Packagist does not currently resolve `gouveatech/testing`; initial registration belongs to the package owner.
-> - Next: owner submits the repository to Packagist; do not claim Packagist homologation before indexing.
+> - Done and proven: annotated tag `v0.1.0` remains at `29196870b38552d47d362fa1fca4ca1bcb1a2be3`; the GitHub Release is public.
+> - Done and proven: Packagist indexes stable `v0.1.0`, with source and dist at the tag target.
+> - Done and proven: Packagist-only full and minimal consumers passed; PHP 8.1 and 8.5 suites passed in both autoload modes.
+> - Next: none; Packagist homologation is complete, with evidence below.
 
 ## Release status
 
-**GitHub Release published; public ZIP homologated; Packagist pending owner registration.** No Packagist registration was attempted by this mission.
+**GitHub Release published; Packagist v0.1.0 installed and homologated from dist.** The existing annotated tag was preserved.
 
 | Item | Result |
 |---|---|
@@ -19,7 +19,7 @@
 | GitHub Release | [gouveatech/testing v0.1.0](https://github.com/gouveatech/testing/releases/tag/v0.1.0) |
 | Release workflow | [run 51055213975](https://github.com/gouveatech/testing/actions/runs/51055213975), passed |
 | Tag CI | [run 51055213959](https://github.com/gouveatech/testing/actions/runs/51055213959), 26/26 passed |
-| Packagist | Not indexed at final check; registration pending |
+| Packagist | [Stable v0.1.0 indexed](https://packagist.org/packages/gouveatech/testing); source and dist references both equal `29196870b38552d47d362fa1fca4ca1bcb1a2be3` |
 
 ## Preparation and distribution
 
@@ -31,24 +31,28 @@ The GitHub source ZIP was downloaded from the release API's `zipball_url` and me
 
 ## Isolated Composer consumers
 
-Because Packagist has not indexed the package, the pre-registration consumer used a temporary Composer `package` repository entry solely to label version `0.1.0` and point its `dist` at the ZIP downloaded from GitHub. It used no path or VCS repository, alias, `dev` stability, or local checkout for the Testing package. All other GouveaTech packages resolved as stable Packagist dependencies. This is evidence for the public GitHub archive and **not** a Packagist installation.
+Before Packagist registration, the earlier pre-registration consumer used a temporary Composer `package` repository entry to test the GitHub ZIP. That historical check did not prove Packagist installation. This mission independently repeated the install with clean consumers and no repository overrides, using Packagist's own metadata and dist URL.
 
 The full consumer recorded Testing `0.1.0`, dist type `zip`, reference `29196870b38552d47d362fa1fca4ca1bcb1a2be3`. `composer validate --strict` and online `composer audit --locked` passed without advisories. Default PSR-4 autoload and optimized classmap-authoritative autoload both resolved the installed package. The distributed synthetic application passed **13 tests and 210 assertions** on PHP 8.5.13 / PHPUnit 12.5.50. Its real stable integrations exercised application boot, HTTP, SQLite, sessions, authentication, authorization, multitenancy, validation and events.
 
 A separate minimal consumer installed the same ZIP with only Testing's declared requirements. It passed strict Composer validation, online audit and a runtime smoke check; the optional Nyholm PSR-7 implementation and 10 optional GouveaTech integrations were absent. The branch and tag CI additionally cover PHP 8.1–8.5 on Ubuntu/Windows, PHPUnit 10/11/12, clean/minimal consumers, MySQL 8.4 and PostgreSQL 17 service tests, and Code Audit. Both release-preparation CI run `51054446389` and tag CI run `51055213959` completed 26/26 green.
 
-## Packagist handoff
+## Packagist-only consumer homologation
 
-After the GitHub release was published, `composer show --all gouveatech/testing` in a clean project without alternative repositories returned `Package "gouveatech/testing" not found`. Thus a normal `composer require --dev gouveatech/testing:^0.1.0` has not yet been proven and must not be represented as available.
+The public Packagist metadata reports `v0.1.0`, source `https://github.com/gouveatech/testing.git`, and ZIP dist `https://api.github.com/repos/gouveatech/testing/zipball/29196870b38552d47d362fa1fca4ca1bcb1a2be3`. Both refs equal the annotated tag target. The remote tag object remains `9e3c54269d836a7b803cf0bb3d2b1487962cb24a`; its target is `29196870b38552d47d362fa1fca4ca1bcb1a2be3`.
 
-Owner action: submit `https://github.com/gouveatech/testing` at [Packagist package submission](https://packagist.org/packages/submit/). After indexing, a clean consumer must install `gouveatech/testing:0.1.0` exclusively through Packagist and verify source/dist against tag `v0.1.0` before Packagist homologation can be declared.
+Three clean temporary consumers ran `composer require --dev gouveatech/testing:0.1.0` with a fresh Composer home/cache, no `repositories` key, no global Composer configuration, and default stable resolution. Testing was installed as a ZIP dist. Source and dist refs in each lock file match the tag. An 82-file comparison of the installed package against `git archive v0.1.0` matched every file's SHA-256.
+
+The full consumers resolved only stable packages and passed `composer validate --strict` and online `composer audit --locked` without advisories. The PHP 8.1.25 consumer used PHPUnit 10.5.67; PHP 8.5.13 used PHPUnit 12.5.50. The distributed synthetic application passed **13 tests and 210 assertions** under both PHP versions with default autoload and again with optimized classmap-authoritative autoload. Scenarios covered the in-process HTTP kernel, MVC, disposable SQLite, `ResetPlan`/`ResetContext`, sessions, authentication, authorization, tenant isolation, Validator, Events, credential redaction, and rollback/after-commit behavior. The `gouveatech/mvc` v0.1.0 integration and its distributed quick-start also ran from Packagist-installed packages under PHP 8.1 and 8.5.
+
+A separate minimal consumer resolved 30 stable packages, including Testing's declared requirements, with zero optional GouveaTech integrations and no Nyholm PSR-7 implementation. Its dependency-independent Testing contracts and PSR interfaces autoloaded under PHP 8.1 and PHP 8.5. Session adapters were exercised in the full consumers where the optional Session package was installed.
 
 ## Quality, limits and final state
 
 - `composer validate --strict`: passed for the package and temporary consumers.
 - Online `composer audit --locked`: no advisories for the package/consumer dependency sets.
 - Code Audit changed-file scan: 0 findings; release-preparation and tag CI Code Audit/git-meta jobs passed.
-- No functional defect was found in the release metadata or public archive. No tag was moved.
-- The only remaining step is the owner's manual Packagist registration and subsequent Packagist-only consumer check.
+- No functional defect was found in public installation or the consumer scenarios. No tag was moved.
+- Code Audit and git-meta reported zero findings for the release documentation commits; the release/tag CI and prior report-commit CI were green.
 
-**Final verdict:** **GITHUB RELEASE PUBLISHED; PUBLIC ZIP HOMOLOGATED; PACKAGIST PENDING.**
+**Final verdict:** **APPROVED, PUBLISHED AND HOMOLOGATED THROUGH PACKAGIST.**
