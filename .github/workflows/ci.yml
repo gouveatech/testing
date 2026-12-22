@@ -143,7 +143,7 @@ jobs:
           composer update "phpunit/phpunit:${{ matrix.phpunit }}" --with-all-dependencies --no-interaction --no-progress
 
       - name: Run the suite (server groups excluded, no skips allowed)
-        run: vendor/bin/phpunit --exclude-group mysql,pgsql --fail-on-skipped --log-junit junit.xml
+        run: vendor/bin/phpunit --exclude-group mysql --exclude-group pgsql --fail-on-skipped --log-junit junit.xml
 
       - name: Report failed tests as annotations
         if: failure()
