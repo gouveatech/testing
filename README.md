@@ -2,13 +2,13 @@
 
 The official testing toolkit of the GouveaTech PHP Framework. It tests HTTP applications in process over PSR-7/PSR-15, runs database tests inside rollback transactions on disposable databases that a guard must authorize, and covers authentication, authorization and multitenant isolation through the framework's own contracts. It works with PHPUnit and adds no test runner.
 
-Status: **stable v0.1.0 release**. The GitHub release is available at [gouveatech/testing v0.1.0](https://github.com/gouveatech/testing/releases/tag/v0.1.0). Composer installation through Packagist depends on the package being indexed there.
+Status: **v0.2.0 source-available release**. The previous `v0.1.0` release remains under its original MIT terms.
 
 ## Requirements
 
 - PHP 8.1 through 8.5 and Composer 2.
 - PHPUnit 10.5.62+, 11.5.50+ or 12.5.22+ (earlier releases of those lines have published security advisories).
-- MIT license.
+- Source-available license: MIT + Commons Clause 1.0 + GouveaTech Commercial Integration and Attribution Addendum 1.0.
 
 Required Composer dependencies are only `phpunit/phpunit`, `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`. Each integration below needs the package it integrates with, and nothing else is installed for you:
 
@@ -32,7 +32,7 @@ Required Composer dependencies are only `phpunit/phpunit`, `psr/http-message`, `
 Install the stable release as a development dependency:
 
 ~~~sh
-composer require --dev gouveatech/testing:^0.1.0
+composer require --dev gouveatech/testing:^0.2.0
 ~~~
 
 To run this repository's own checks from a source checkout:
@@ -239,4 +239,13 @@ CI runs, without baselines or silent skips:
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Starting with `v0.2.0`, this package is source-available under the MIT License,
+Commons Clause 1.0 and GouveaTech Commercial Integration and Attribution
+Addendum 1.0. The terms permit free use, modification and integration in
+commercial software and SaaS, while restricting sale of the library itself or
+a substantially equivalent derivative. Retain the included copyright,
+license and attribution notices. This combined license is not approved by the
+Open Source Initiative.
+
+The published `v0.1.0` release remains under its original MIT terms. See
+[LICENSE](LICENSE) for the complete terms for this version.

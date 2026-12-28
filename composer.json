@@ -2,7 +2,7 @@
   "name": "gouveatech/testing",
   "description": "Official testing toolkit of the GouveaTech PHP Framework: in-process HTTP testing, application and database test harnesses, authentication, authorization and multitenant test utilities for PHPUnit.",
   "type": "library",
-  "license": "MIT",
+  "license": "(MIT AND LicenseRef-GouveaTech-Source-Available-1.0)",
   "keywords": ["testing", "phpunit", "psr-7", "psr-15", "database", "multitenant", "framework"],
   "homepage": "https://github.com/gouveatech/testing",
   "authors": [

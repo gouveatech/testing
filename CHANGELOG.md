@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This project follows [Semantic Versioning](https://semver.org/); before 1.0, a minor version may contain breaking changes, which are listed explicitly.
 
+## 0.2.0 — 2026-12-28
+
+### Changed
+
+- The license is now source-available under MIT + Commons Clause 1.0 + GouveaTech Commercial Integration and Attribution Addendum 1.0. The published `v0.1.0` release remains under its original MIT terms. Runtime code and public APIs are unchanged.
+
 ## 0.1.0 — 2026-12-22
 
 First stable release of the GouveaTech PHP Framework testing toolkit.
